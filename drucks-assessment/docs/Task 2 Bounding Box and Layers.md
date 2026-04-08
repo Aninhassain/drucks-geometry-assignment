@@ -2,9 +2,9 @@
 
 ### Report
 
-- **Bounding Box**: min_x, max_x, min_y, max_y, min_z, max_z (values to be computed)
-- **Model Height**: (value to be computed) mm
-- **Layer Count**: (value to be computed)
+- **Bounding Box**: min_x = -6.9531, max_x = 282.6100, min_y = -62.7636, max_y = 46.2665, min_z = -6.3774, max_z = 109.8695
+- **Model Height**: 116.2469 mm
+- **Layer Count**: 581
 
 ### Commentary on Print Orientation
 
