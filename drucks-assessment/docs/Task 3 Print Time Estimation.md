@@ -13,13 +13,31 @@
   - \(S\): Print speed (mm/s)
 
 - **Estimated Print Time**: 221.85 minutes
-- **OrcaSlicer's Reported Print Time**: (value to be noted)
+- **OrcaSlicer's Reported Print Time**: 528 minutes (8h 48m)
 
 ### Explanation of Discrepancy
 
-The estimated print time is based solely on the perimeters of each layer, the wall count, and the print speed. However, OrcaSlicer accounts for additional factors such as:
-- Acceleration and deceleration of the print head.
-- Retraction and travel moves.
-- Layer transitions and nozzle priming.
+The estimated print time (222 min) is roughly 2.4x lower than OrcaSlicer's reported time (528 min). This is because the simplified formula only captures a fraction of what the printer actually does. The key limitations are:
 
-These factors introduce additional time that is not captured in the simplified formula, leading to a discrepancy between the estimated and reported print times.
+#### 1. Only perimeter extrusion is estimated
+The formula accounts for wall perimeters only. OrcaSlicer's time breakdown shows significant time spent on operations the formula ignores entirely:
+- **Internal solid infill**: 1h 34m
+- **Top surface**: 28m
+- **Bridges**: 33m 14s
+- **Overhang walls**: 20m 56s
+- **Travel moves**: 51m 13s
+- **Brim**: 31s
+
+These ignored operations account for approximately 3h 47m of additional print time.
+
+#### 2. Simplified geometry (ellipse approximation)
+The formula approximates each layer's cross-section as a single ellipse derived from the bounding box. The actual shoe model has a complex, non-convex cross-section whose true perimeter differs from an elliptical fit. The perimeter also varies significantly layer-to-layer as the shoe geometry changes in Z.
+
+#### 3. Single wall count
+The script uses `wall_count = 1`, but OrcaSlicer's breakdown shows both inner walls (1h 52m) and outer walls (1h 51m), indicating at least 2 perimeters per layer.
+
+#### 4. Uniform print speed assumption
+The formula uses a flat 60 mm/s for all extrusion. In practice, OrcaSlicer uses different speeds for different features — outer walls are typically printed slower (30-40 mm/s) for surface quality, while infill may be printed faster.
+
+#### 5. No motion planning
+The formula assumes constant-velocity extrusion with no acceleration, deceleration, retraction, or travel moves. OrcaSlicer's motion planner accounts for all of these, with travel moves alone contributing 51 minutes.
