@@ -18,19 +18,31 @@ import struct
 # ---------------------------------------------------------------------------
 
 def read_stl(file_path):
-    """Reads a binary STL file and returns a list of triangles (v1, v2, v3)."""
+    """
+    Reads a binary STL file and returns a list of triangles.
+
+    Binary STL format:
+      - 80 bytes: header (ignored)
+      - 4 bytes:  number of triangles (uint32, little-endian)
+      - Per triangle (50 bytes each):
+          - 12 bytes: normal vector (3 floats, unused here — we compute from vertices)
+          - 12 bytes: vertex 1 (3 floats: x, y, z)
+          - 12 bytes: vertex 2 (3 floats: x, y, z)
+          - 12 bytes: vertex 3 (3 floats: x, y, z)
+          - 2 bytes:  attribute byte count (unused)
+    """
     with open(file_path, 'rb') as f:
         header = f.read(80)
         num_triangles = struct.unpack('<I', f.read(4))[0]
         triangles = []
 
         for _ in range(num_triangles):
-            normal = struct.unpack('<fff', f.read(12))
+            normal = struct.unpack('<fff', f.read(12))  # face normal (unused)
             v1 = struct.unpack('<fff', f.read(12))
             v2 = struct.unpack('<fff', f.read(12))
             v3 = struct.unpack('<fff', f.read(12))
             triangles.append((v1, v2, v3))
-            f.read(2)  # attribute byte count
+            f.read(2)  # attribute byte count (unused)
 
         return triangles
 
@@ -40,7 +52,16 @@ def read_stl(file_path):
 # ---------------------------------------------------------------------------
 
 def compute_signed_volume(v1, v2, v3):
-    """Signed volume of the tetrahedron formed by the origin and a triangle."""
+    """
+    Signed volume of the tetrahedron formed by the origin and a triangle.
+
+    Computes (1/6) * det([v1, v2, v3]) — the scalar triple product of the
+    three vertex position vectors. The sign depends on the triangle's winding
+    order relative to the origin: outward-facing triangles contribute positive
+    volume, inward-facing ones contribute negative. Over a closed mesh, these
+    cancel everywhere outside the surface, leaving only the enclosed volume.
+    """
+    # Expansion of the 3x3 determinant | v1  v2  v3 | (columns = vertices)
     v321 = v3[0] * v2[1] * v1[2]
     v231 = v2[0] * v3[1] * v1[2]
     v312 = v3[0] * v1[1] * v2[2]
@@ -51,7 +72,12 @@ def compute_signed_volume(v1, v2, v3):
 
 
 def compute_volume(triangles):
-    """Computes the total mesh volume using the signed tetrahedra method."""
+    """
+    Total enclosed volume of a closed mesh via the signed tetrahedra method.
+
+    Sums the signed volumes of all tetrahedra (origin + each triangle face).
+    abs() handles meshes with inverted winding order.
+    """
     total = 0.0
     for v1, v2, v3 in triangles:
         total += compute_signed_volume(v1, v2, v3)
@@ -63,7 +89,12 @@ def compute_volume(triangles):
 # ---------------------------------------------------------------------------
 
 def compute_bounding_box(triangles):
-    """Returns (min_x, max_x, min_y, max_y, min_z, max_z) from triangle vertices."""
+    """
+    Axis-aligned bounding box (AABB) of the mesh.
+
+    Scans every vertex to find min/max in each axis. O(n) over all vertices.
+    Returns (min_x, max_x, min_y, max_y, min_z, max_z).
+    """
     all_x, all_y, all_z = [], [], []
     for v1, v2, v3 in triangles:
         for v in (v1, v2, v3):
@@ -76,7 +107,11 @@ def compute_bounding_box(triangles):
 
 
 def compute_layer_count(z_extent, layer_height=0.2):
-    """Number of complete layers given the Z extent and layer height."""
+    """
+    Number of complete layers for a given Z extent.
+
+    Uses floor division because partial layers at the top do not print.
+    """
     return int(z_extent // layer_height)
 
 
@@ -86,21 +121,32 @@ def compute_layer_count(z_extent, layer_height=0.2):
 
 def estimate_print_time(bounding_box, layer_height, wall_count, print_speed):
     """
-    Estimates print time using an elliptical perimeter approximation.
+    Estimates print time for a hollow shell using an elliptical perimeter approximation.
 
-    This is a simplified estimate — see the write-up for known limitations.
+    Formula: T = (P * N * W) / S
+      P = perimeter of one layer cross-section (approximated as an ellipse)
+      N = number of layers
+      W = wall count (perimeters per layer)
+      S = print speed (mm/s)
+
+    Limitations:
+      - Uses a single uniform perimeter for all layers (real cross-sections vary in Z)
+      - Ignores travel moves, acceleration, retraction, and layer changes
+      - Approximates a complex shoe shape as a simple ellipse
     """
     min_x, max_x, min_y, max_y, min_z, max_z = bounding_box
 
-    length = max_x - min_x
-    width = max_y - min_y
+    length = max_x - min_x  # X extent of bounding box
+    width = max_y - min_y   # Y extent of bounding box
 
-    # Elliptical perimeter approximation (Ramanujan)
+    # Approximate the cross-section perimeter as an ellipse
+    # using P = 2 * pi * sqrt((a^2 + b^2) / 2) where a, b are the semi-axes
     perimeter = 2 * math.pi * math.sqrt((length**2 + width**2) / 2)
 
     z_extent = max_z - min_z
     layer_count = int(z_extent // layer_height)
 
+    # Time = total nozzle path length / speed
     total_time_seconds = (perimeter * layer_count * wall_count) / print_speed
     return total_time_seconds
 

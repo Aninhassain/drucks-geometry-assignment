@@ -2,31 +2,24 @@
 
 ### Report
 
-- **Computed Volume**: 406550.646147601 mm³
-- **OrcaSlicer Volume**: 406547.0 mm³
+- **Computed Volume**: 406,550.65 mm³
+- **OrcaSlicer Volume**: 406,547.0 mm³
 - **Percentage Difference**: 0.0009%
 
 ### Explanation of the Signed Tetrahedra Method
 
-The signed tetrahedra method calculates the volume of a 3D mesh by decomposing it into tetrahedra formed between the origin and each triangular face of the mesh. The signed volume of each tetrahedron is computed using the determinant of a matrix formed by the triangle's vertices. Summing these signed volumes gives the total volume of the mesh. The method accounts for orientation, ensuring that overlapping or inverted triangles are handled correctly.
+For each triangle in the mesh, we form a tetrahedron between that triangle and the origin (0, 0, 0). The signed volume of this tetrahedron is:
 
-<!-- Unfortunately, I cannot directly interact with OrcaSlicer or load the STL file into it. However, you can follow these steps to verify the computed volume:
+```
+V_signed = (1/6) * det([v1, v2, v3])
+```
 
-Open OrcaSlicer:
+The determinant is the scalar triple product of the three vertex position vectors, expanded into six terms.
 
-Launch the OrcaSlicer application on your computer.
-Import the STL File:
+**Why it works:** The sign of each tetrahedron's volume depends on the triangle's winding order relative to the origin. Outward-facing triangles contribute positive volume; inward-facing ones contribute negative volume. Over a closed mesh, the positive and negative contributions cancel everywhere *outside* the surface — the only volume that survives the sum is the volume *enclosed* by the mesh. This is a consequence of the divergence theorem.
 
-Go to File → Import → Import 3D Model.
-Select the DruckShoe.stl file located in the data folder of your project.
-Check the Volume:
+The method works regardless of where the origin is, requires no mesh pre-processing, and runs in O(n) time with a single pass over all triangles. We take `abs()` of the final sum to handle meshes with inverted winding order.
 
-After importing, the righthand panel in OrcaSlicer will display the object's volume.
-Compare the Results:
+### Observations
 
-Note the volume reported by OrcaSlicer.
-Calculate the percentage difference using the formula:
-[
-\text{Percentage Difference} = \left| \frac{\text{Computed Volume} - \text{OrcaSlicer Volume}}{\text{OrcaSlicer Volume}} \right| \times 100
-]
-Let me know the OrcaSlicer volume, and I can help you calculate the percentage difference! -->
+The 0.0009% discrepancy (~3.6 mm³ out of 406K) is likely due to floating-point precision differences between Python's 64-bit doubles and OrcaSlicer's C++ accumulation order, or minor mesh repairs OrcaSlicer may apply before computing volume.

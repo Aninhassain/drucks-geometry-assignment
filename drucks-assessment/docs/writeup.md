@@ -30,12 +30,34 @@ python src/main.py path/to/model.stl     # custom STL file
 ## Task 1: Volume Computation
 
 ### Approach
-The volume is computed using the **signed tetrahedra method**. Each triangle in the STL mesh forms a tetrahedron with the origin. The signed volume of each tetrahedron is calculated via a 3x3 determinant of the vertex coordinates, and all signed volumes are summed. The absolute value of the sum gives the total enclosed volume.
+The volume is computed using the **signed tetrahedra method** (also known as the divergence theorem applied to a triangulated surface).
+
+**How it works:** For each triangle face in the mesh, we form a tetrahedron between that triangle and the origin (0, 0, 0). The signed volume of this tetrahedron is computed as:
+
+```
+V_signed = (1/6) * det([v1, v2, v3])
+```
+
+where `det([v1, v2, v3])` is the scalar triple product of the three vertex vectors. Expanding the 3x3 determinant gives six terms:
+
+```
+det = -v3.x*v2.y*v1.z + v2.x*v3.y*v1.z + v3.x*v1.y*v2.z
+      -v1.x*v3.y*v2.z - v2.x*v1.y*v3.z + v1.x*v2.y*v3.z
+```
+
+**Why it works:** The key insight is that the sign of each tetrahedron's volume depends on the orientation of the triangle face relative to the origin. For a closed (watertight) mesh with consistent face winding:
+- Triangles facing away from the origin contribute **positive** volume
+- Triangles facing toward the origin contribute **negative** volume
+- When summed over all faces, the positive and negative contributions cancel everywhere *outside* the mesh, and the only volume that survives is the volume *enclosed* by the mesh
+
+This is a consequence of the divergence theorem — the volume integral over a closed surface can be computed as a sum of signed boundary contributions. The method works regardless of where the origin is placed, because shifting the origin changes individual tetrahedra volumes but the total sum remains invariant for a closed mesh.
+
+We take `abs()` of the final sum to handle meshes whose face normals point inward (reversed winding order).
 
 ### Assumptions
-- The STL mesh is watertight (closed, manifold) with consistent face winding order.
-- The file is in binary STL format.
-- Units are millimetres.
+- The STL mesh is watertight (closed, manifold) with consistent face winding order. If the mesh has holes or self-intersections, the method will still produce a number, but it may not represent the true enclosed volume.
+- The file is in binary STL format (80-byte header, 4-byte triangle count, then 50 bytes per triangle: 12 bytes normal + 36 bytes vertices + 2 bytes attribute).
+- Units are millimetres (standard for STL files in 3D printing).
 
 ### Result
 - **Computed**: 406,550.65 mm³
@@ -43,14 +65,20 @@ The volume is computed using the **signed tetrahedra method**. Each triangle in 
 - **Difference**: 0.0009% — effectively identical, confirming the implementation is correct.
 
 ### Observations
-The signed tetrahedra method is numerically robust and requires no mesh pre-processing. The tiny discrepancy (~3.6 mm³ out of 406K) is likely due to floating-point precision differences between our Python implementation and OrcaSlicer's C++ code.
+- The signed tetrahedra method is numerically robust and requires no mesh pre-processing — no need to triangulate, orient normals, or sort faces.
+- The tiny discrepancy (~3.6 mm³ out of 406K) is likely due to floating-point precision differences: Python uses 64-bit doubles while OrcaSlicer's C++ code may accumulate differently or apply minor mesh repairs before computing volume.
+- The method runs in O(n) time, making a single pass over all triangles with no intermediate data structures.
 
 ---
 
 ## Task 2: Bounding Box and Layer Count
 
 ### Approach
-The axis-aligned bounding box is found by scanning all vertex coordinates for min/max in each axis. The model height is `max_z - min_z`. The layer count is `floor(model_height / layer_height)` with a layer height of 0.2 mm.
+The **axis-aligned bounding box (AABB)** is the smallest box with sides parallel to the coordinate axes that fully contains the mesh. It is computed by iterating over every vertex of every triangle and tracking the minimum and maximum values for X, Y, and Z independently. This is an O(n) scan over all vertices.
+
+The **model height** is simply `max_z - min_z` — the extent of the mesh along the Z axis, which is the build direction.
+
+The **layer count** is `floor(model_height / layer_height)`. We use floor (integer division) because a partial layer at the top does not print — the slicer only produces complete layers. At 0.2 mm layer height, any remaining fraction less than 0.2 mm is discarded.
 
 ### Assumptions
 - Layer height: 0.2 mm (OrcaSlicer default).
@@ -81,22 +109,31 @@ The slight height discrepancy (~0.05 mm) between our computed value and OrcaSlic
 ## Task 3: Perimeter-Based Print Time Estimation
 
 ### Approach
-Each layer's perimeter is approximated as an ellipse fitted to the bounding box dimensions. The total print time is:
+For a hollow shell print (0% infill, 1 wall), the nozzle traces the perimeter of the model's cross-section at each layer. The print time is therefore determined by the total path length divided by the print speed.
+
+**The formula:**
 
 ```
-T = sum(perimeter * wall_count / print_speed) for each layer
+T = (P * N * W) / S
 ```
 
-With a uniform perimeter across all layers, this simplifies to:
+Where:
+- **T** = total print time (seconds)
+- **P** = perimeter of a single layer cross-section (mm)
+- **N** = number of layers
+- **W** = wall count (number of perimeters per layer)
+- **S** = print speed (mm/s)
 
-```
-T = (perimeter * layer_count * wall_count) / print_speed
-```
+**Perimeter estimation:** The true cross-section of the shoe changes at every Z height and is complex to compute (it would require slicing the mesh at each Z and computing polygon perimeters). As a simplification, I approximate the cross-section as an ellipse fitted to the bounding box dimensions using `P = 2 * pi * sqrt((length² + width²) / 2)`. This gives a single uniform perimeter for all layers.
 
-### Parameters Used
+**Key limitation of this approach:** The perimeter is constant across all layers, which is clearly wrong for a shoe — the sole is wide, the ankle is narrow, and some layers may have disconnected regions. A more accurate approach would slice the mesh at each Z height and sum the actual polygon perimeters. I chose the ellipse approximation because it can be computed without implementing a mesh-plane intersection algorithm, while still giving a reasonable order-of-magnitude estimate.
+
+### Parameters Used (from assessment specification)
 - **Perimeter approximation**: Ellipse from bounding box — `2 * pi * sqrt((length² + width²) / 2)`
-- **Wall count**: 1
+- **Wall count**: 1 perimeter
 - **Print speed**: 60 mm/s
+- **Layer height**: 0.2 mm
+- **Infill**: 0% (hollow shell)
 
 ### Result
 - **Estimated**: 221.85 minutes
