@@ -8,4 +8,11 @@
 
 ### Commentary on Print Orientation
 
-The natural print bed orientation of the shoe model significantly affects the layer count. If the model is rotated, the Z extent (height) changes, which directly impacts the number of layers. For example, if the shoe is printed on its side, the height may decrease, reducing the layer count. Conversely, printing it upright may maximize the height and layer count. Proper orientation ensures stability during printing and minimizes support material usage.
+The shoe model is an organic shape and does not sit flat on its own. Its natural print orientation is sole-down, which gives the tallest Z extent (~116 mm) and therefore the maximum layer count (581 layers at 0.2 mm).
+
+If the model were rotated, the layer count would change because the Z extent changes:
+- **Sole-down (natural)**: Z extent ~116 mm, 581 layers. Maximises stability on the print bed and minimises overhangs, but produces the most layers.
+- **On its side (Y-up)**: Z extent ~109 mm, fewer layers. However, the shoe's curved walls would require extensive support material, and the unsupported overhangs would degrade surface quality.
+- **Toe-up (X-up)**: Z extent ~290 mm, ~1450 layers. This orientation would be impractical — the tall, narrow profile is mechanically unstable, and the layer count nearly triples.
+
+In practice, sole-down is the correct orientation because it balances print quality, structural integrity, and minimal support usage.

@@ -23,7 +23,7 @@ python src/main.py path/to/model.stl     # custom STL file
 | Bounding Box Z | -6.38 to 109.87 mm | — | — |
 | Model Height | 116.25 mm | 116.20 mm | ~0.04% |
 | Layer Count | 581 | 581 | 0 |
-| Print Time | 221.85 min | 528 min (8h 48m) | ~2.4x under |
+| Print Time | 221.85 min | ~318 min (estimated hollow shell) | ~1.4x under |
 
 ---
 
@@ -62,8 +62,19 @@ The axis-aligned bounding box is found by scanning all vertex coordinates for mi
 - **Model Height**: 116.25 mm (OrcaSlicer: 116.20 mm)
 - **Layer Count**: 581 (matches OrcaSlicer)
 
+### Commentary on Print Orientation
+
+The shoe model is an organic shape and does not sit flat on its own. Its natural print orientation is sole-down, which gives the tallest Z extent (~116 mm) and therefore the maximum layer count (581 layers at 0.2 mm).
+
+If the model were rotated, the layer count would change because the Z extent changes:
+- **Sole-down (natural)**: Z extent ~116 mm, 581 layers. Maximises stability on the print bed and minimises overhangs, but produces the most layers.
+- **On its side (Y-up)**: Z extent ~109 mm, fewer layers. However, the shoe's curved walls would require extensive support material, and the unsupported overhangs would degrade surface quality.
+- **Toe-up (X-up)**: Z extent ~290 mm, ~1450 layers. This orientation would be impractical — the tall, narrow profile is mechanically unstable, and the layer count nearly triples.
+
+In practice, sole-down is the correct orientation because it balances print quality, structural integrity, and minimal support usage — which is what OrcaSlicer defaults to when the model is imported.
+
 ### Observations
-The slight height discrepancy (~0.05 mm) is likely due to OrcaSlicer rounding or applying a small offset for the first layer. Print orientation significantly affects layer count — rotating the shoe onto its side would reduce Z extent and layer count but would require support material.
+The slight height discrepancy (~0.05 mm) between our computed value and OrcaSlicer is likely due to OrcaSlicer rounding or applying a small Z offset for the first layer.
 
 ---
 
@@ -89,18 +100,19 @@ T = (perimeter * layer_count * wall_count) / print_speed
 
 ### Result
 - **Estimated**: 221.85 minutes
-- **OrcaSlicer**: 528 minutes (8h 48m)
-- **Ratio**: OrcaSlicer reports ~2.4x longer
+- **OrcaSlicer (full print)**: 468 minutes (7h 48m)
+- **OrcaSlicer (hollow shell, estimated)**: ~318 minutes — subtracting internal solid infill (1h 31m) and internal bridge (59m 20s) from the full print time
+- **Ratio**: OrcaSlicer hollow shell is ~1.4x longer than our estimate
 
 ### Why the Discrepancy
 
-The estimate is 2.4x lower because the formula only captures a fraction of what the printer does:
+Even after removing infill, the estimate is ~1.4x lower than OrcaSlicer's hollow-shell time. The remaining gap is explained by:
 
-1. **Only perimeters are estimated** — infill (1h 34m), top surfaces (28m), bridges (33m), overhang walls (21m), and travel moves (51m) are all ignored, totalling ~3h 47m of unaccounted time.
-2. **Simplified geometry** — the shoe's complex cross-section is approximated as a single ellipse per layer, which underestimates the true perimeter.
-3. **Single wall count** — the script uses 1 wall, but OrcaSlicer prints 2+ perimeters (inner + outer walls each take ~1h 52m).
-4. **Uniform speed** — a flat 60 mm/s is used, but outer walls are typically printed slower (30-40 mm/s).
-5. **No motion planning** — acceleration, deceleration, retraction, and travel moves are ignored.
+1. **Simplified geometry** — the shoe's complex cross-section is approximated as a single ellipse per layer, which underestimates the true perimeter. The actual contour of a shoe varies dramatically across Z heights and is far more complex than an ellipse.
+2. **Travel moves** — the nozzle must travel between perimeter segments without extruding. OrcaSlicer reports ~58 minutes of travel time, which the formula ignores entirely.
+3. **Top/bottom surfaces and bridges** — even a hollow shell produces some top surfaces (49m) and bridges (59m 42s) where the geometry closes. These are not pure wall perimeters but are still printed.
+4. **Overhang walls** — overhangs (15m 8s) are printed at slower speeds for quality, adding time the formula does not capture.
+5. **No motion planning** — acceleration, deceleration, retraction, and layer changes are ignored. The formula assumes instant, constant-velocity movement.
 
 ### What I Would Improve
 - Slice the actual STL mesh at each Z height to get true per-layer perimeters instead of an ellipse approximation.

@@ -164,15 +164,17 @@ def main():
     print_speed = 60  # mm/s
     time_seconds = estimate_print_time(bbox, layer_height, wall_count, print_speed)
     time_minutes = time_seconds / 60
-    orca_time_minutes = 528  # 8h 48m
+    orca_time_full = 468       # 7h 48m (full print with infill)
+    orca_time_hollow = 318     # estimated hollow shell (subtract infill + internal bridge)
 
     print("Task 3: Print Time Estimation")
     print("-" * 40)
     print(f"  Wall count:           {wall_count}")
     print(f"  Print speed:          {print_speed} mm/s")
     print(f"  Estimated Time:       {time_minutes:.2f} minutes")
-    print(f"  OrcaSlicer Time:      {orca_time_minutes} minutes (8h 48m)")
-    print(f"  Ratio (Orca/Est):     {orca_time_minutes / time_minutes:.2f}x")
+    print(f"  OrcaSlicer (full):    {orca_time_full} minutes (7h 48m)")
+    print(f"  OrcaSlicer (hollow):  ~{orca_time_hollow} minutes (estimated)")
+    print(f"  Ratio (hollow/Est):   {orca_time_hollow / time_minutes:.2f}x")
     print()
 
     # --- Results Table ---
@@ -187,7 +189,7 @@ def main():
     print(f"{'Bounding Box Z (mm)':<30} {f'{min_z:.2f} to {max_z:.2f}':<20}")
     print(f"{'Model Height (mm)':<30} {model_height:<20.4f} {'116.20':<15}")
     print(f"{'Layer Count':<30} {layer_count:<20} {'581':<15}")
-    print(f"{'Print Time (min)':<30} {time_minutes:<20.2f} {orca_time_minutes:<15}")
+    print(f"{'Print Time (min)':<30} {time_minutes:<20.2f} {f'~{orca_time_hollow} (hollow)':<15}")
     print(f"{'Volume Difference':<30} {f'{pct_diff:.4f}%':<20}")
 
 
